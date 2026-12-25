@@ -122,3 +122,19 @@ project/
 ├── PROGRESS.md             # Current progress: done, in-progress, blocked
 └── Makefile                # Standardized commands: setup, test, lint, check
 ```
+
+----
+
+Lecture4: 指示を複数ファイルに分割する
+
+- "Lost in the Middle" 論文（Liu et al., 2023）に記載されるとおり、LLMは長いテキストの中央にある情報を冒頭や末尾の情報より大幅にうまく使えない。
+- 中核概念
+  - Instruction Bloat：指示ファイルがコンテキストウィンドウの10~15%を超えるとタスクのためのほかの読みこみに影響を及ぼす
+  - Lost in the Middle Effect：LLMはコンテキストウィンドウの中央にある情報を読み込むことができない
+  - Routing File：すべての内包するマスタファイルではなく、Indexを目的とする短いファイル
+  - Progressive Disclosure：まず概要を与え、必要な時点で詳細を与える
+- 分割方法
+  - 基本原則：頻繁に必要な情報を入口ファイル`Agent.md`にれ、それ以外はルーティングする。特に交渉不能なハード制約（15個以下）、初回セットアップ手順、概要を記載する。
+- TIPS
+  - 短期的には、ルールを追加していくのはいいが、すぐに矛盾した指示やLost in the Middle Effectなによる効果のため、効果的でなくなる。どこに追加するかを考えるべき。
+    - 実際として、コメントにして残すのか、それとも設計書にして残すべきなのかの判断と同等の話だと思う
