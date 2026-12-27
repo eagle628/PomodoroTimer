@@ -179,3 +179,142 @@ Lecture6: すべてのエージェントセッション前に初期化する。
 - 実例の紹介
   - > プロジェクト全体のサイクル比較: 混在アプローチの総リビルド時間（全セッション合計）は、専用初期化アプローチより約60%多かった。初期化に費やした余分な20分は、後続のセッションで何倍にも回収されました。しっかりした基礎が壁を速く立ち上げる — 遅い方が速い。
   - 現職マネージャー層に聞かせてやりたい。というか証明が難しい問題の直接的な解ではない。正直これは感覚・経験的には当然のこと。どちらかというとこれをやることを上層部に理解させることのほうがよほど難しい
+
+----
+
+Lecture7: エージェントのタスク境界を明確にする
+
+- エージェントには「ついでにもう少しやっておこう」という衝動が生まれつき備わっています — 関連するものを見ると、つい道沿いに処理してしまう。
+  - 確かに、単体テストでステップごとにやってほしいのに、全部やっちゃいがち。機能開発でもそう。ただ、規模の問題か、ちゃんと完了はしていた。その意味だと十分に小さなタスクでしか渡せていないのかもしれない。
+- 中核概念
+  - オーバーリーチ：エージェントが1つのセッションで最適な数よりも多くのタスクを起動すること。
+    - エージェントが勝手に起動するタスクも含まれるみたい。なので適切な範囲を与える必要があるという示唆だと思われる
+  - アンダーフィニッシュ：起動したタスクのうち、エンドツーエンドの検証に通ったタスクの割合が閾値を下回ること。
+    - エージェントが勝手に増やすタスクのせいでこれが呼び起こされる可能性もある。したがってオーバーリーチと共生し得る。
+  - WIP制限（Work-in-Rpogess Limit）：一度に進行中のタスク数を制限する。
+  - 完了の証拠：タスクが「進行中」から「完了」に移行するために満たさなければならない検証可能な条件。例えばテスト検証など
+  - スコープサーフェス：各ノードが作業単位で、エッジが依存関係を表す DAG 構造。状態は4つに限定: not_started、active、blocked、passing。
+    - Course内では定義がないがおそらく、未開始、稼働中、別のタスクとロック中、検証完了だと思われる（私見）
+    - これらの状態は、継続性アーティファクトになっておくべきと記載されている。
+  - 完了プレッシャー：harness が WIP 制限と完了の証拠の要件を通じて加える制約力
+-
+
+`WIP=1`の強制させるためのプロンプト例。`AGENTS.md`などトップファイルに記載するといいみたい。
+
+```plain
+## Work Rules
+- Work on one feature at a time
+- Only start the next feature after the current one passes end-to-end verification
+- Don't "also refactor" feature B while implementing feature A
+```
+
+----
+
+Lecture8: 機能リストでエージェントの作業を制約する
+
+- 機能リストは人にとってはメモでしかないが、Harnessにとっては、それを使って次のタスクを選択するなどほぼすべての行動を決める。
+  - 成果物は外部化されなければならない。 機能状態は、構造化されていない会話テキストではなく、リポジトリ内の機械可読ファイルに置く必要がある。
+- 中核概念
+  - 機能リストは harness primitive：Harnessのすべてのコンポーネントが依存する基礎データ構造
+    - Scheduler,Verifier,HandoffReporter,ProgressTrackerが依存するコンポーネントだそう。
+  - 三要素構造：各機能項目は (振る舞い説明, 検証コマンド, 現在状態) の三つ組だ
+  - 状態マシンモデル：各機能項目には not_started、active、blocked、passing の 4 状態がある。
+  - Pass-state gating：機能が active から passing へ進む唯一の方法は、検証コマンドが成功することだ。これは不可逆で、一度 passing になれば戻らない。
+  - Single source of truth：「何をすべきか」に関する情報は、すべて 1 つの機能リストから導かれるべきだ。
+  - Back-pressure：まだ通過していない機能の数が、harness がエージェントにかける圧力だ。
+- 機能リストは別ファイルであるべきみたい。
+
+機能リストの扱い方は`AGENTS.md`に記載する。この記載からわかるのは機能リストは別ファイルであるべき。
+
+```plain
+## Feature List Rules
+- Feature list file: /docs/features.md
+- Only one feature active at a time
+- Verification command must pass before marking as passing
+- Don't modify feature list states yourself — the verification script updates them automatically
+```
+
+機能リストは以下のように記載する。
+
+```plain
+{
+  "id": "F03",
+  "behavior": "POST /cart/items with {product_id, quantity} returns 201",
+  "verification": "curl -X POST http://localhost:3000/api/cart/items -H 'Content-Type: application/json' -d '{\"product_id\":1,\"quantity\":2}' | jq .status == 201",
+  "state": "passing",
+  "evidence": "commit abc123, test output log"
+}
+```
+
+TIPS:今までの講義ではテストはあることが前提になっている。でも新機能の開発時はテストは普通ない。どう作るのがいいんだろうか。ピュアなTDDをやっていく？それとも実装してからテストを書く？AIの場合ほぼホワイトボックステストにならないか
+
+----
+
+Lecture9: エージェントの早すぎる完了宣言を防ぐ
+
+- エージェントは機能実装完了したと言い張りがち。実際のところ、単体テストは通るけど、実際動作させてないことによるものや、E2Eテストが実行されてないなどのこと。
+  - にとでもありがちでインフラが整ってない開発だと意図せずやってしまいがち
+- 中核概念
+  - 早すぎる完了宣言（Premature Completion Declaration）：エージェントは局所的なテスト（単体テスト）のみで満足し、グローバルな検証（E2EやIntegrationTest）をしないことがある。これを強制するべき
+  - 信頼度キャリブレーションバイアス（Confidence Calibration Bias）：エージェントは実際のパフォーマンスよりも常に自信が高い。より詳細には、実際の完了品質と報告される品質は前者がまず低いということ
+  - 終了基準（Termination Criteria）：harness内で定義された、明確で実行可能な一連の判断条件。
+    - 今までの講義ではただテストといっていたが、言い方が変わっている。
+  - 検証・妥当性確認の二重ゲート（Verification-Validation Dual Gate）：単体テストとE2E（もしくはIntegrationTest）
+  - ランタイムフィードバック信号（Runtime Feedback Signals）：プログラム実行からのログ、プロセス状態、ヘルスチェック。これがharnessが完了品質を判断するための客観的根拠になる。
+  - 完了優先度制約（Completion Priority Constraint）：まずは機能の正確性、次にパフォーマンス、最後にスタイル。機能リストに近そう
+
+終了条件の記載例。`AGENTS.md`に記載する。
+
+```plain
+## Definition of Done
+- Feature complete = end-to-end verification passed, not "code is written"
+- Required verification levels:
+  1. Unit tests pass
+  2. Integration tests pass
+  3. End-to-end flow verification passes
+- Do not proceed to level 2 if level 1 fails
+- Do not proceed to level 3 if level 2 fails
+```
+
+----
+
+Lecture10: End-to-End テストだけが本当の検証である
+
+- 中核概念
+  - コンポーネント境界の欠陥（Component Boundary Defects）：コンポーネント間の相互作用によるバグ
+  - テスト適切性グラデーション（Testing Adequacy Gradient）：テストピラミッドの上位層ほど検出能力が高くなるということ。とはいえ能力はそうレベルのことだとは思う
+  - アーキテクチャ境界強制ルール（Architectural Boundary Enforcement Rules）：アーキテクチャ文書のルール（「renderプロセスはファイルシステムに直接アクセスできない」など）を実行可能で自動化されたチェックに変えること
+    - 参照が通せないとかか？C#だとプロジェクトで分けちゃうからないんだがほかの言語だとあるんだろうか。もしくはCustomLintや統一された名称などから制約する？
+  - レビューフィードバックの昇格（Review Feedback Promotion）：繰り返し発生するコードレビューを自動テストにすること。
+    - よくあるのはレビューでLintを指摘される場合、Linterを入れようねみたいな話でしょう。とはいえそれ以外のテストがあるのかは不透明。設計レベルの場合、ホワイトボックステストになってしまうとメリットがなくなるし
+  - agent向けエラーメッセージ（Agent-Oriented Error Messages）：エージェントがわかりやすいエラーメッセージのこと。
+    - 何をもってという気もするが人がわかりやすければとりあえずいいのでは。
+
+実践方法
+
+0. アーキテクチャ境界を先に定義してからE2Eを書く
+1. HanessにE2E層を明示的に理解させる。
+2. アーキテクチャルールを実行可能なチェックにする
+3. agent向けのエラーメッセージを設計する
+4. レビューフィードバック昇格プロセスを確立する
+
+例：
+
+```plain
+## Validation Hierarchy
+- Level 1: Unit tests (Must pass)
+- Level 2: Integration tests (Must pass)
+- Level 3: End-to-end tests (Must pass when cross-component changes are involved)
+- Skipping any required level = Not Complete
+```
+
+```plain
+# Check if the render process directly calls Node.js APIs
+grep -r "require('fs')" src/renderer/ && exit 1 || echo "OK: no direct fs access in renderer"
+```
+
+```plain
+ERROR: Found direct import of 'fs' in src/renderer/App.tsx:12
+WHY: Renderer process has no access to Node.js APIs for security
+FIX: Move file operations to src/preload/file-ops.ts and call via window.api.readFile()
+```
