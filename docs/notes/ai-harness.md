@@ -117,7 +117,7 @@ project/
 │   │   ├── ARCHITECTURE.md  # API layer architecture decisions
 │   │   └── ...
 │   ├── db/
-│   │   ├── CONSTRAINTS.md   # Database operation hard constraints
+│   │   ├── CONSTRAINTS.md   # Database operation hard cons traints
 │   │   └── ...
 │   └── ...
 ├── PROGRESS.md             # Current progress: done, in-progress, blocked
@@ -318,3 +318,48 @@ ERROR: Found direct import of 'fs' in src/renderer/App.tsx:12
 WHY: Renderer process has no access to Node.js APIs for security
 FIX: Move file operations to src/preload/file-ops.ts and call via window.api.readFile()
 ```
+
+----
+
+Lecture11: エージェントのランタイムを観測可能にする
+
+- 中核概念
+  - ランタイム観測性：ログ、トレース、プロセスイベント、ヘルスチェックなどのシステムレベル信号。
+    - どうやら、アプリ実行時のもののことを指すみたい。エージェントの動作中のものではなさそう
+  - プロセス観測性：harness の判断成果物への可視性
+    - 前のLectureでの議論しているような気がするが
+  - タスクトレース：タスク開始から完了までの判断経路の記録。
+    - 継続性アーティファクトに近いそうだが
+  - スプリント契約：実装開始前に合意する短期契約。タスク範囲、検証基準など。
+    - アーキテクチャとかがそろっていることを前提に、開発の範囲を決めようねということだと思う。
+  - 評価ルーブリック：品質評価を主観ではなく客観の定量値にする
+  - 階層化された観測性：
+
+----
+
+Lecture12: すべてのセッションをきれいな引き継ぎで終える
+
+- 中核概念
+  - クリーン状態（Clean state）: セッション終了時にシステムが5つの条件を満たしていること——ビルドが通る、テストが通る、進捗が記録されている、古いアーティファクトがない、起動パスが利用可能。
+    - エージェントにACID原則の適用と同じ
+  - セッション整合性（Session integrity）: Passing状態のコミットしかないよということ
+    - 同上
+  - 品質ドキュメント（Quality document）: 各モジュールの品質評価を継続的に記録するアクティブなアーティファクト。
+  - クリーンアップループ（Cleanup loop）: コードベースのエントロピーを体系的に削減することを目的とした定期的なメンテナンスセッション。緊急の修正ではなく、日常の運用です。
+    - 人の開発で言う、機能開発を優先しながら、定常的に技術的負債を返す作業を指していると思う。
+  - harnessの簡素化（Harness simplification）: `AGENTS.md`に書く内容を簡素化しろ
+    - 人の開発で言う、誰も読まないドキュメントにならないようにしろということでしょう。エージェントなら全部読むがLost in the Middle Effectがあるので、簡素にということ。
+  - 冪等なクリーンアップ（Idempotent cleanup）: クリーンアップ操作は何回実行しても同じ結果を生成します。
+    - メインブランチを極力触るなということかなあ？最悪元に戻せることが重要という意味なら、Gitであれば別に困らん気が
+
+----
+
+Lecture13: 手動プロンプトから自律ループへ
+
+高級すぎるので後回し
+
+----
+
+Lecture14: 単一ループからグラフエンジニアリングへ
+
+高級すぎるので後回し
